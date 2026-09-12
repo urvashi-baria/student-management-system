@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Student Form</title>
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+<%- include('partials/navbar') %>
+
+<div class="container">
+    <div class="card" style="max-width:500px; margin:0 auto;">
+        <h2 id="formTitle">Student Form</h2>
+        <form id="studentForm">
+            <div class="form-group">
+                <label>Full Name</label>
+                <input type="text" id="name" required />
+            </div>
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="email" required />
+            </div>
+            <div class="form-group">
+                <label>Phone</label>
+                <input type="text" id="phone" />
+            </div>
+            <div class="form-group">
+                <label>Course</label>
+                <input type="text" id="course" />
+            </div>
+            <div class="form-group">
+                <label>Enrollment Date</label>
+                <input type="date" id="enrollment_date" required />
+            </div>
+            <button type="submit" class="btn btn-primary">Save</button>
+            <a href="/students" class="btn btn-secondary">Cancel</a>
+            <p id="errorMsg" class="error-msg"></p>
+        </form>
+    </div>
+</div>
+
+<script>
+window.onerror = function (message, source, lineno) {
+    document.getElementById('errorMsg').textContent = 'Page error: ' + message + ' (line ' + lineno + ')';
+};
+
+const token = localStorage.getItem('token');
+const studentId = "<%= typeof studentId !== 'undefined' ? studentId : '' %>";
+const isEditMode = studentId.length > 0;
+
+document.getElementById('formTitle').textContent = isEditMode ? 'Edit Student' : 'Register New Student';
+
+async function prefillForm() {
+    if (!isEditMode) return;
+    try {
+        const res = await fetch('/api/students/' + studentId, {
+            headers: { Authorization: 'Bearer ' + token }
+        });
+        const json = await res.json();
+
+        if (!json.success) {
+            document.getElementById('errorMsg').textContent = 'Could not load student: ' + (json.message || 'unknown error');
+            return;
+        }
+
+        const s = json.data;
+        document.getElementById('name').value = s.name;
+        document.getElementById('email').value = s.email;
+        document.getElementById('phone').value = s.phone || '';
+        document.getElementById('course').value = s.course || '';
+        document.getElementById('enrollment_date').value = s.enrollment_date.split('T')[0];
+    } catch (err) {
+        document.getElementById('errorMsg').textContent = 'JS error while loading: ' + err.message;
+    }
+}
+prefillForm();
+
+document.getElementById('studentForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    document.getElementById('errorMsg').textContent = '';
+
+    const payload = {
+        name: document.getElementById('name').value,
+        email: document.getElementById('email').value,
+        phone: document.getElementById('phone').value,
+        course: document.getElementById('course').value,
+        enrollment_date: document.getElementById('enrollment_date').value,
+    };
+
+    const url = isEditMode ? ('/api/students/' + studentId) : '/api/students';
+    const method = isEditMode ? 'PUT' : 'POST';
+
+    try {
+        const res = await fetch(url, {
+            method: method,
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+            body: JSON.stringify(payload),
+        });
+        const json = await res.json();
+
+        if (json.success) {
+            window.location.href = '/students';
+        } else {
+            document.getElementById('errorMsg').textContent = json.message || 'Save failed';
+        }
+    } catch (err) {
+        document.getElementById('errorMsg').textContent = 'JS error while saving: ' + err.message;
+    }
+});
+</script>
+</body>
+</html>

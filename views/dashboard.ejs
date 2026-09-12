@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Dashboard - Student Management System</title>
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+<%- include('partials/navbar') %>
+
+<div class="container">
+    <h1>Welcome, <%= user.name %> 👋</h1>
+    <p>Here's a live overview of your student data.</p>
+
+    <div class="stat-grid">
+        <div class="stat-card">
+            <div class="stat-number" id="totalStudents">--</div>
+            <div class="stat-label">Total Students</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number" id="highRiskCount" style="color:#e74c3c;">--</div>
+            <div class="stat-label">High Risk Students</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number" id="mediumRiskCount" style="color:#f39c12;">--</div>
+            <div class="stat-label">Medium Risk Students</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number" id="lowRiskCount" style="color:#27ae60;">--</div>
+            <div class="stat-label">Low Risk Students</div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:24px;">
+        <h2>Quick Actions</h2>
+        <a href="/students/new" class="btn btn-primary">+ Register New Student</a>
+        <a href="/students" class="btn btn-secondary">View All Students</a>
+        <a href="/risk" class="btn btn-secondary">View Risk Dashboard</a>
+    </div>
+
+    <div class="card">
+        <h2>Live Activity</h2>
+        <ul id="activityLog" style="font-size: 14px; color: #555;">
+            <li>Waiting for updates...</li>
+        </ul>
+    </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+async function loadStats() {
+    const token = localStorage.getItem('token');
+    const [studentsRes, riskRes] = await Promise.all([
+        fetch('/api/students', { headers: { Authorization: 'Bearer ' + token } }),
+        fetch('/api/students/risk-scores', { headers: { Authorization: 'Bearer ' + token } }),
+    ]);
+    const studentsJson = await studentsRes.json();
+    const riskJson = await riskRes.json();
+
+    document.getElementById('totalStudents').textContent = studentsJson.data.length;
+
+    if (riskJson.success) {
+        const counts = { High: 0, Medium: 0, Low: 0 };
+        riskJson.data.forEach(s => counts[s.riskLevel]++);
+        document.getElementById('highRiskCount').textContent = counts.High;
+        document.getElementById('mediumRiskCount').textContent = counts.Medium;
+        document.getElementById('lowRiskCount').textContent = counts.Low;
+    }
+}
+
+loadStats();
+
+// Real-time updates
+const socket = io();
+const activityLog = document.getElementById('activityLog');
+
+function logActivity(msg) {
+    const li = document.createElement('li');
+    li.textContent = `${new Date().toLocaleTimeString()} - ${msg}`;
+    activityLog.prepend(li);
+    loadStats();
+}
+
+socket.on('studentCreated', (student) => logActivity(`New student registered: ${student.name}`));
+socket.on('studentUpdated', (student) => logActivity(`Student updated: ${student.name}`));
+socket.on('studentDeleted', (data) => logActivity(`Student deleted (ID: ${data.student_id})`));
+</script>
+</body>
+</html>

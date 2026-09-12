@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>At-Risk Predictor - Student Management System</title>
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+<%- include('partials/navbar') %>
+
+<div class="container">
+    <h1>At-Risk Student Predictor</h1>
+    <p>Students ranked by a weighted risk score — combining attendance, grade trend, and submission
+       patterns — instead of a single threshold filter. This catches students who look fine on any
+       one metric but are declining overall.</p>
+
+    <div class="card">
+        <table>
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Risk Score</th>
+                    <th>Level</th>
+                    <th>Breakdown (Attendance / Grade Trend / Submissions)</th>
+                </tr>
+            </thead>
+            <tbody id="riskTableBody">
+                <tr><td colspan="4">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/risk.js"></script>
+</body>
+</html>

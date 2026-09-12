@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Student Profile</title>
+<link rel="stylesheet" href="/css/style.css" />
+<style>
+    .mini-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: flex-end; }
+    .mini-form .form-group { margin-bottom: 0; flex: 1; min-width: 120px; }
+    .section-table { margin-top: 12px; }
+    .section-table th, .section-table td { padding: 8px 10px; font-size: 13px; }
+</style>
+</head>
+<body>
+<%- include('partials/navbar') %>
+
+<div class="container">
+    <div class="card" id="profileCard">Loading...</div>
+
+    <div class="card">
+        <h3>Attendance</h3>
+        <table class="section-table"><thead><tr><th>Date</th><th>Status</th></tr></thead>
+            <tbody id="attendanceBody"><tr><td colspan="2">Loading...</td></tr></tbody>
+        </table>
+        <form id="attendanceForm" class="mini-form">
+            <div class="form-group"><label>Date</label><input type="date" id="att_date" required /></div>
+            <div class="form-group">
+                <label>Status</label>
+                <select id="att_status">
+                    <option value="present">Present</option>
+                    <option value="absent">Absent</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Add</button>
+        </form>
+        <p id="attendanceError" class="error-msg"></p>
+    </div>
+
+    <div class="card">
+        <h3>Grades</h3>
+        <table class="section-table"><thead><tr><th>Subject</th><th>Date</th><th>Marks</th></tr></thead>
+            <tbody id="gradesBody"><tr><td colspan="3">Loading...</td></tr></tbody>
+        </table>
+        <form id="gradesForm" class="mini-form">
+            <div class="form-group"><label>Subject</label><input type="text" id="grade_subject" required /></div>
+            <div class="form-group"><label>Test Date</label><input type="date" id="grade_date" required /></div>
+            <div class="form-group"><label>Marks</label><input type="number" id="grade_marks" min="0" max="100" required /></div>
+            <button type="submit" class="btn btn-primary">Add</button>
+        </form>
+        <p id="gradesError" class="error-msg"></p>
+    </div>
+
+    <div class="card">
+        <h3>Assignment Submissions</h3>
+        <table class="section-table"><thead><tr><th>Assignment</th><th>Due</th><th>Submitted</th></tr></thead>
+            <tbody id="submissionsBody"><tr><td colspan="3">Loading...</td></tr></tbody>
+        </table>
+        <form id="submissionsForm" class="mini-form">
+            <div class="form-group"><label>Assignment Name</label><input type="text" id="sub_name" required /></div>
+            <div class="form-group"><label>Due Date</label><input type="date" id="sub_due" required /></div>
+            <div class="form-group"><label>Submitted Date (optional)</label><input type="date" id="sub_submitted" /></div>
+            <button type="submit" class="btn btn-primary">Add</button>
+        </form>
+        <p id="submissionsError" class="error-msg"></p>
+    </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+window.onerror = function (message, source, lineno) {
+    document.getElementById('profileCard').innerHTML =
+        '<p style="color:red;">Page error: ' + message + ' (line ' + lineno + ')</p>';
+};
+
+const token = localStorage.getItem('token');
+const studentId = "<%= studentId %>";
+
+function authHeaders(extra) {
+    const h = { Authorization: 'Bearer ' + token };
+    if (extra) h['Content-Type'] = 'application/json';
+    return h;
+}
+
+async function loadProfile() {
+    try {
+        const studentRes = await fetch('/api/students/' + studentId, { headers: authHeaders() });
+        const studentJson = await studentRes.json();
+
+        if (!studentJson.success) {
+            document.getElementById('profileCard').innerHTML =
+                '<p>Could not load student: ' + (studentJson.message || 'unknown error') + '</p>';
+            return;
+        }
+
+        const riskRes = await fetch('/api/students/risk-scores', { headers: authHeaders() });
+        const riskJson = await riskRes.json();
+
+        const s = studentJson.data;
+        let riskEntry = null;
+        if (riskJson.success) {
+            for (let i = 0; i < riskJson.data.length; i++) {
+                if (riskJson.data[i].student_id === s.student_id) { riskEntry = riskJson.data[i]; break; }
+            }
+        }
+
+        let riskHtml = '<p>No risk data available yet.</p>';
+        if (riskEntry) {
+            riskHtml =
+                '<h3>Risk Assessment</h3>' +
+                '<p><span class="badge ' + riskEntry.riskLevel + '">' + riskEntry.riskLevel + ' Risk</span>' +
+                ' &nbsp; Score: ' + riskEntry.riskScore + '/100</p>' +
+                '<p style="font-size:13px; color:#666;">Breakdown - Attendance: ' + riskEntry.breakdown.attendanceScore +
+                ', Grade Trend: ' + riskEntry.breakdown.gradeTrendScore +
+                ', Submissions: ' + riskEntry.breakdown.submissionScore + '</p>';
+        }
+
+        document.getElementById('profileCard').innerHTML =
+            '<h2>' + s.name + '</h2>' +
+            '<p><strong>Email:</strong> ' + s.email + '</p>' +
+            '<p><strong>Phone:</strong> ' + (s.phone || '-') + '</p>' +
+            '<p><strong>Course:</strong> ' + (s.course || '-') + '</p>' +
+            '<p><strong>Enrolled:</strong> ' + new Date(s.enrollment_date).toLocaleDateString() + '</p>' +
+            '<hr/>' + riskHtml +
+            '<a href="/students/' + s.student_id + '/edit" class="btn btn-secondary">Edit</a> ' +
+            '<a href="/students" class="btn btn-secondary">Back to list</a>';
+    } catch (err) {
+        document.getElementById('profileCard').innerHTML = '<p style="color:red;">JS error: ' + err.message + '</p>';
+    }
+}
+
+async function loadAttendance() {
+    try {
+        const res = await fetch('/api/students/' + studentId + '/attendance', { headers: authHeaders() });
+        const json = await res.json();
+        const body = document.getElementById('attendanceBody');
+        if (!json.success || json.data.length === 0) {
+            body.innerHTML = '<tr><td colspan="2">No attendance records yet.</td></tr>';
+            return;
+        }
+        body.innerHTML = json.data.map(function (r) {
+            return '<tr><td>' + new Date(r.attendance_date).toLocaleDateString() + '</td><td>' + r.status + '</td></tr>';
+        }).join('');
+    } catch (err) {
+        document.getElementById('attendanceError').textContent = 'Error loading attendance: ' + err.message;
+    }
+}
+
+document.getElementById('attendanceForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    document.getElementById('attendanceError').textContent = '';
+    try {
+        const res = await fetch('/api/students/' + studentId + '/attendance', {
+            method: 'POST',
+            headers: authHeaders(true),
+            body: JSON.stringify({
+                attendance_date: document.getElementById('att_date').value,
+                status: document.getElementById('att_status').value,
+            }),
+        });
+        const json = await res.json();
+        if (!json.success) { document.getElementById('attendanceError').textContent = json.message; return; }
+        document.getElementById('att_date').value = '';
+        loadAttendance();
+        loadProfile();
+    } catch (err) {
+        document.getElementById('attendanceError').textContent = 'Error: ' + err.message;
+    }
+});
+
+async function loadGrades() {
+    try {
+        const res = await fetch('/api/students/' + studentId + '/grades', { headers: authHeaders() });
+        const json = await res.json();
+        const body = document.getElementById('gradesBody');
+        if (!json.success || json.data.length === 0) {
+            body.innerHTML = '<tr><td colspan="3">No grade records yet.</td></tr>';
+            return;
+        }
+        body.innerHTML = json.data.map(function (r) {
+            return '<tr><td>' + r.subject + '</td><td>' + new Date(r.test_date).toLocaleDateString() +
+                '</td><td>' + r.marks_obtained + '/' + r.max_marks + '</td></tr>';
+        }).join('');
+    } catch (err) {
+        document.getElementById('gradesError').textContent = 'Error loading grades: ' + err.message;
+    }
+}
+
+document.getElementById('gradesForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    document.getElementById('gradesError').textContent = '';
+    try {
+        const res = await fetch('/api/students/' + studentId + '/grades', {
+            method: 'POST',
+            headers: authHeaders(true),
+            body: JSON.stringify({
+                subject: document.getElementById('grade_subject').value,
+                test_date: document.getElementById('grade_date').value,
+                marks_obtained: document.getElementById('grade_marks').value,
+                max_marks: 100,
+            }),
+        });
+        const json = await res.json();
+        if (!json.success) { document.getElementById('gradesError').textContent = json.message; return; }
+        document.getElementById('grade_subject').value = '';
+        document.getElementById('grade_date').value = '';
+        document.getElementById('grade_marks').value = '';
+        loadGrades();
+        loadProfile();
+    } catch (err) {
+        document.getElementById('gradesError').textContent = 'Error: ' + err.message;
+    }
+});
+
+async function loadSubmissions() {
+    try {
+        const res = await fetch('/api/students/' + studentId + '/submissions', { headers: authHeaders() });
+        const json = await res.json();
+        const body = document.getElementById('submissionsBody');
+        if (!json.success || json.data.length === 0) {
+            body.innerHTML = '<tr><td colspan="3">No submission records yet.</td></tr>';
+            return;
+        }
+        body.innerHTML = json.data.map(function (r) {
+            return '<tr><td>' + r.assignment_name + '</td><td>' + new Date(r.due_date).toLocaleDateString() +
+                '</td><td>' + (r.submitted_date ? new Date(r.submitted_date).toLocaleDateString() : 'Not submitted') + '</td></tr>';
+        }).join('');
+    } catch (err) {
+        document.getElementById('submissionsError').textContent = 'Error loading submissions: ' + err.message;
+    }
+}
+
+document.getElementById('submissionsForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    document.getElementById('submissionsError').textContent = '';
+    try {
+        const res = await fetch('/api/students/' + studentId + '/submissions', {
+            method: 'POST',
+            headers: authHeaders(true),
+            body: JSON.stringify({
+                assignment_name: document.getElementById('sub_name').value,
+                due_date: document.getElementById('sub_due').value,
+                submitted_date: document.getElementById('sub_submitted').value || null,
+            }),
+        });
+        const json = await res.json();
+        if (!json.success) { document.getElementById('submissionsError').textContent = json.message; return; }
+        document.getElementById('sub_name').value = '';
+        document.getElementById('sub_due').value = '';
+        document.getElementById('sub_submitted').value = '';
+        loadSubmissions();
+        loadProfile();
+    } catch (err) {
+        document.getElementById('submissionsError').textContent = 'Error: ' + err.message;
+    }
+});
+
+loadProfile();
+loadAttendance();
+loadGrades();
+loadSubmissions();
+
+const socket = io();
+socket.on('studentDataUpdated', function (data) {
+    if (String(data.student_id) === studentId) {
+        loadProfile(); loadAttendance(); loadGrades(); loadSubmissions();
+    }
+});
+</script>
+</body>
+</html>

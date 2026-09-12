@@ -1,0 +1,17 @@
+<nav class="navbar">
+    <div class="nav-brand">Student Records</div>
+    <div class="nav-links">
+        <a href="/dashboard">Dashboard</a>
+        <a href="/students">Students</a>
+        <a href="/risk">At-Risk Predictor</a>
+        <a href="#" id="logoutBtn">Log out</a>
+    </div>
+</nav>
+<script>
+document.getElementById('logoutBtn')?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    await fetch('/api/auth/logout', { method: 'POST' });
+    localStorage.removeItem('token');
+    window.location.href = '/login';
+});
+</script>
