@@ -1,7 +1,8 @@
 // routes/studentRoutes.js
 const express = require('express');
 const router = express.Router();
-const { verifyToken } = require('../middleware/authMiddleware');
+const { verifyToken, requireRole } = require('../middleware/authMiddleware');
+const { verifyCsrfToken } = require('../middleware/csrfMiddleware');
 const {
     getAllStudents,
     getStudentById,
@@ -14,8 +15,8 @@ router.use(verifyToken); // every route below requires login
 
 router.get('/', getAllStudents);
 router.get('/:id', getStudentById);
-router.post('/', createStudent);
-router.put('/:id', updateStudent);
-router.delete('/:id', deleteStudent);
+router.post('/', verifyCsrfToken, createStudent);
+router.put('/:id', verifyCsrfToken, updateStudent);
+router.delete('/:id', verifyCsrfToken, requireRole('admin'), deleteStudent);
 
 module.exports = router;

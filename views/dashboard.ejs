@@ -49,10 +49,9 @@
 <script src="/socket.io/socket.io.js"></script>
 <script>
 async function loadStats() {
-    const token = localStorage.getItem('token');
     const [studentsRes, riskRes] = await Promise.all([
-        fetch('/api/students', { headers: { Authorization: 'Bearer ' + token } }),
-        fetch('/api/students/risk-scores', { headers: { Authorization: 'Bearer ' + token } }),
+        apiFetch('/api/students'),
+        apiFetch('/api/students/risk-scores'),
     ]);
     const studentsJson = await studentsRes.json();
     const riskJson = await riskRes.json();

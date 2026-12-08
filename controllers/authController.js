@@ -2,10 +2,20 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
+const { csrfCookieOptions } = require('../middleware/csrfMiddleware');
+
+function authCookieOptions() {
+    return {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+    };
+}
 
 async function register(req, res) {
     try {
-        const { name, email, password, role } = req.body;
+        const { name, email, password } = req.body;
         if (!name || !email || !password) {
             return res.status(400).json({ success: false, message: 'All fields are required' });
         }
@@ -18,17 +28,17 @@ async function register(req, res) {
         const passwordHash = await bcrypt.hash(password, 10);
         const [result] = await pool.query(
             'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)',
-            [name, email, passwordHash, role === 'admin' ? 'admin' : 'teacher']
+            [name, email, passwordHash, 'teacher']
         );
 
         const token = jwt.sign(
-            { user_id: result.insertId, name, email, role: role || 'teacher' },
+            { user_id: result.insertId, name, email, role: 'teacher' },
             process.env.JWT_SECRET,
             { expiresIn: process.env.JWT_EXPIRES_IN || '1d' }
         );
 
-        res.cookie('token', token, { httpOnly: true });
-        res.json({ success: true, token });
+        res.cookie('token', token, authCookieOptions());
+        res.json({ success: true });
     } catch (err) {
         console.error('Register error:', err);
         res.status(500).json({ success: false, message: 'Registration failed' });
@@ -56,8 +66,8 @@ async function login(req, res) {
             { expiresIn: process.env.JWT_EXPIRES_IN || '1d' }
         );
 
-        res.cookie('token', token, { httpOnly: true });
-        res.json({ success: true, token });
+        res.cookie('token', token, authCookieOptions());
+        res.json({ success: true });
     } catch (err) {
         console.error('Login error:', err);
         res.status(500).json({ success: false, message: 'Login failed' });
@@ -65,7 +75,8 @@ async function login(req, res) {
 }
 
 function logout(req, res) {
-    res.clearCookie('token');
+    res.clearCookie('token', authCookieOptions());
+    res.clearCookie('csrfToken', csrfCookieOptions());
     res.json({ success: true });
 }
 

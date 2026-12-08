@@ -5,8 +5,9 @@ JWT auth, and Socket.io** — including an **At-Risk Student Predictor** as the 
 
 ## Features
 
-- 🔐 **Authentication** — register/login with JWT, passwords hashed with bcrypt
+- 🔐 **Authentication** — bcrypt passwords, JWTs in HttpOnly SameSite cookies, and CSRF protection for writes
 - 👤 **Student CRUD** — register, view, edit, delete student profiles
+- 🛡️ **Role permissions** — public registrations create teacher accounts; only admins can delete students
 - 🔌 **RESTful API** — full JSON API under `/api/students` for all CRUD operations
 - ⚡ **Real-time updates** — Socket.io broadcasts live changes to every connected dashboard
   (create/update/delete a student and every open browser tab updates instantly, no refresh)
@@ -22,7 +23,7 @@ JWT auth, and Socket.io** — including an **At-Risk Student Predictor** as the 
 | Backend    | Node.js, Express.js |
 | Database   | MySQL |
 | Views      | EJS (server-rendered) |
-| Auth       | JWT + bcrypt |
+| Auth       | JWT + bcrypt + HttpOnly cookies + CSRF tokens |
 | Real-time  | Socket.io |
 | Frontend   | Vanilla JS + fetch API (no framework needed) |
 
@@ -86,6 +87,9 @@ Start the server and register through the UI (easiest path):
 npm start
 ```
 Then open `http://localhost:3000/register` and create an account.
+Public registration always creates a teacher account. Teachers can view, create, and update
+student and academic records; only admins can delete students. Provision admin accounts through
+a trusted database seed or bootstrap process.
 
 Alternatively, seed sample data (3 demo students with different risk patterns) by running
 `sql/seed.sql` — but first generate a real password hash for the admin user:
@@ -125,6 +129,6 @@ because the grade-trend signal catches it.
 
 - Email/SMS alerts (Nodemailer) when a student crosses into "High" risk
 - Charts (Chart.js) showing each student's attendance/grade trend over time
-- Role-based permissions (admin vs teacher can see/do different things)
+- More granular role-based permissions
 - Swap the hand-tuned formula for a trained ML model (logistic regression) once you have
   historical outcome data (did the flagged students actually struggle later?)

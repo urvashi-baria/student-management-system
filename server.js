@@ -6,6 +6,7 @@ const cookieParser = require('cookie-parser');
 const http = require('http');
 const { Server } = require('socket.io');
 
+const { verifySocketToken } = require('./middleware/authMiddleware');
 const authRoutes = require('./routes/authRoutes');
 const studentRoutes = require('./routes/studentRoutes');
 const riskRoutes = require('./routes/riskRoutes');
@@ -15,6 +16,7 @@ const pageRoutes = require('./routes/pageRoutes');
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
+const cookieMiddleware = cookieParser();
 
 // Make io accessible inside controllers via req.app.get('io')
 app.set('io', io);
@@ -24,7 +26,7 @@ app.set('views', path.join(__dirname, 'views'));
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(cookieParser());
+app.use(cookieMiddleware);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Page routes (server-rendered EJS)
@@ -36,8 +38,15 @@ app.use('/api/students', riskRoutes);
 app.use('/api/students', studentDataRoutes);
 app.use('/api/students', studentRoutes); 
 
+io.use((socket, next) => {
+    cookieMiddleware(socket.request, {}, error => {
+        if (error) return next(error);
+        return verifySocketToken(socket, next);
+    });
+});
+
 io.on('connection', socket => {
-    console.log('Client connected for real-time updates:', socket.id);
+    console.log('Authenticated client connected for real-time updates:', socket.id);
 });
 
 const PORT = process.env.PORT || 3000;

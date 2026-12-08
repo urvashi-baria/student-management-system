@@ -22,18 +22,33 @@ async function getGradeTrends() {
             subject,
             test_date,
             marks_obtained,
+            max_marks,
             LAG(marks_obtained) OVER (
                 PARTITION BY student_id, subject
                 ORDER BY test_date
-            ) AS previous_marks
+            ) AS previous_marks,
+            LAG(max_marks) OVER (
+                PARTITION BY student_id, subject
+                ORDER BY test_date
+            ) AS previous_max_marks
         FROM grades
         ORDER BY student_id, subject, test_date
     `);
 
     const map = {};
     rows.forEach(r => {
-        if (r.previous_marks === null) return;
-        const change = Number(r.marks_obtained) - Number(r.previous_marks);
+        const marks = Number(r.marks_obtained);
+        const maxMarks = Number(r.max_marks);
+        const previousMarks = Number(r.previous_marks);
+        const previousMaxMarks = Number(r.previous_max_marks);
+        if (r.previous_marks === null || r.previous_max_marks === null ||
+            !Number.isFinite(marks) || !Number.isFinite(previousMarks) ||
+            !Number.isFinite(maxMarks) || maxMarks <= 0 ||
+            !Number.isFinite(previousMaxMarks) || previousMaxMarks <= 0) {
+            return;
+        }
+
+        const change = Number(((marks / maxMarks - previousMarks / previousMaxMarks) * 100).toFixed(2));
         if (!map[r.student_id]) map[r.student_id] = [];
         const idx = map[r.student_id].findIndex(e => e.subject === r.subject);
         if (idx >= 0) map[r.student_id][idx] = { subject: r.subject, change };
@@ -53,6 +68,7 @@ async function getSubmissionStats() {
                     ELSE 0
                 END) AS late_or_missing
         FROM submissions
+        WHERE due_date < CURDATE()
         GROUP BY student_id
     `);
     const map = {};

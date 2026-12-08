@@ -68,31 +68,47 @@
 <script src="/socket.io/socket.io.js"></script>
 <script>
 window.onerror = function (message, source, lineno) {
-    document.getElementById('profileCard').innerHTML =
-        '<p style="color:red;">Page error: ' + message + ' (line ' + lineno + ')</p>';
+    document.getElementById('profileCard').textContent =
+        'Page error: ' + message + ' (line ' + lineno + ')';
 };
 
-const token = localStorage.getItem('token');
 const studentId = "<%= studentId %>";
 
-function authHeaders(extra) {
-    const h = { Authorization: 'Bearer ' + token };
+function showTableMessage(body, colSpan, message) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = colSpan;
+    cell.textContent = message;
+    row.appendChild(cell);
+    body.replaceChildren(row);
+}
+
+function appendProfileField(card, label, value) {
+    const field = document.createElement('p');
+    const labelElement = document.createElement('strong');
+    labelElement.textContent = label + ':';
+    field.append(labelElement, document.createTextNode(' ' + value));
+    card.appendChild(field);
+}
+
+function requestHeaders(extra) {
+    const h = {};
     if (extra) h['Content-Type'] = 'application/json';
     return h;
 }
 
 async function loadProfile() {
     try {
-        const studentRes = await fetch('/api/students/' + studentId, { headers: authHeaders() });
+        const studentRes = await apiFetch('/api/students/' + studentId);
         const studentJson = await studentRes.json();
 
         if (!studentJson.success) {
-            document.getElementById('profileCard').innerHTML =
-                '<p>Could not load student: ' + (studentJson.message || 'unknown error') + '</p>';
+            document.getElementById('profileCard').textContent =
+                'Could not load student: ' + (studentJson.message || 'unknown error');
             return;
         }
 
-        const riskRes = await fetch('/api/students/risk-scores', { headers: authHeaders() });
+        const riskRes = await apiFetch('/api/students/risk-scores');
         const riskJson = await riskRes.json();
 
         const s = studentJson.data;
@@ -103,43 +119,79 @@ async function loadProfile() {
             }
         }
 
-        let riskHtml = '<p>No risk data available yet.</p>';
+        const profileCard = document.getElementById('profileCard');
+        profileCard.replaceChildren();
+
+        const name = document.createElement('h2');
+        name.textContent = s.name;
+        profileCard.appendChild(name);
+        appendProfileField(profileCard, 'Email', s.email);
+        appendProfileField(profileCard, 'Phone', s.phone || '-');
+        appendProfileField(profileCard, 'Course', s.course || '-');
+        appendProfileField(profileCard, 'Enrolled', new Date(s.enrollment_date).toLocaleDateString());
+        profileCard.appendChild(document.createElement('hr'));
+
         if (riskEntry) {
-            riskHtml =
-                '<h3>Risk Assessment</h3>' +
-                '<p><span class="badge ' + riskEntry.riskLevel + '">' + riskEntry.riskLevel + ' Risk</span>' +
-                ' &nbsp; Score: ' + riskEntry.riskScore + '/100</p>' +
-                '<p style="font-size:13px; color:#666;">Breakdown - Attendance: ' + riskEntry.breakdown.attendanceScore +
-                ', Grade Trend: ' + riskEntry.breakdown.gradeTrendScore +
-                ', Submissions: ' + riskEntry.breakdown.submissionScore + '</p>';
+            const heading = document.createElement('h3');
+            heading.textContent = 'Risk Assessment';
+
+            const riskSummary = document.createElement('p');
+            const badge = document.createElement('span');
+            const riskClass = ['High', 'Medium', 'Low'].includes(riskEntry.riskLevel)
+                ? riskEntry.riskLevel
+                : 'Low';
+            badge.classList.add('badge', riskClass);
+            badge.textContent = riskEntry.riskLevel + ' Risk';
+            riskSummary.append(
+                badge,
+                document.createTextNode(`  Score: ${riskEntry.riskScore}/100`)
+            );
+
+            const breakdown = document.createElement('p');
+            breakdown.style.cssText = 'font-size:13px; color:#666;';
+            breakdown.textContent =
+                `Breakdown - Attendance: ${riskEntry.breakdown.attendanceScore}, ` +
+                `Grade Trend: ${riskEntry.breakdown.gradeTrendScore}, ` +
+                `Submissions: ${riskEntry.breakdown.submissionScore}`;
+            profileCard.append(heading, riskSummary, breakdown);
+        } else {
+            appendProfileField(profileCard, 'Risk assessment', 'No risk data available yet.');
         }
 
-        document.getElementById('profileCard').innerHTML =
-            '<h2>' + s.name + '</h2>' +
-            '<p><strong>Email:</strong> ' + s.email + '</p>' +
-            '<p><strong>Phone:</strong> ' + (s.phone || '-') + '</p>' +
-            '<p><strong>Course:</strong> ' + (s.course || '-') + '</p>' +
-            '<p><strong>Enrolled:</strong> ' + new Date(s.enrollment_date).toLocaleDateString() + '</p>' +
-            '<hr/>' + riskHtml +
-            '<a href="/students/' + s.student_id + '/edit" class="btn btn-secondary">Edit</a> ' +
-            '<a href="/students" class="btn btn-secondary">Back to list</a>';
+        const editLink = document.createElement('a');
+        editLink.href = `/students/${encodeURIComponent(s.student_id)}/edit`;
+        editLink.className = 'btn btn-secondary';
+        editLink.textContent = 'Edit';
+
+        const listLink = document.createElement('a');
+        listLink.href = '/students';
+        listLink.className = 'btn btn-secondary';
+        listLink.textContent = 'Back to list';
+        profileCard.append(editLink, document.createTextNode(' '), listLink);
     } catch (err) {
-        document.getElementById('profileCard').innerHTML = '<p style="color:red;">JS error: ' + err.message + '</p>';
+        document.getElementById('profileCard').textContent = 'JS error: ' + err.message;
     }
 }
 
 async function loadAttendance() {
     try {
-        const res = await fetch('/api/students/' + studentId + '/attendance', { headers: authHeaders() });
+        const res = await apiFetch('/api/students/' + studentId + '/attendance');
         const json = await res.json();
         const body = document.getElementById('attendanceBody');
         if (!json.success || json.data.length === 0) {
-            body.innerHTML = '<tr><td colspan="2">No attendance records yet.</td></tr>';
+            showTableMessage(body, 2, 'No attendance records yet.');
             return;
         }
-        body.innerHTML = json.data.map(function (r) {
-            return '<tr><td>' + new Date(r.attendance_date).toLocaleDateString() + '</td><td>' + r.status + '</td></tr>';
-        }).join('');
+        const rows = json.data.map(function (r) {
+            const row = document.createElement('tr');
+            const date = document.createElement('td');
+            date.textContent = new Date(r.attendance_date).toLocaleDateString();
+            const status = document.createElement('td');
+            status.textContent = r.status;
+            row.append(date, status);
+            return row;
+        });
+        body.replaceChildren(...rows);
     } catch (err) {
         document.getElementById('attendanceError').textContent = 'Error loading attendance: ' + err.message;
     }
@@ -149,9 +201,9 @@ document.getElementById('attendanceForm').addEventListener('submit', async funct
     e.preventDefault();
     document.getElementById('attendanceError').textContent = '';
     try {
-        const res = await fetch('/api/students/' + studentId + '/attendance', {
+        const res = await apiFetch('/api/students/' + studentId + '/attendance', {
             method: 'POST',
-            headers: authHeaders(true),
+            headers: requestHeaders(true),
             body: JSON.stringify({
                 attendance_date: document.getElementById('att_date').value,
                 status: document.getElementById('att_status').value,
@@ -169,17 +221,25 @@ document.getElementById('attendanceForm').addEventListener('submit', async funct
 
 async function loadGrades() {
     try {
-        const res = await fetch('/api/students/' + studentId + '/grades', { headers: authHeaders() });
+        const res = await apiFetch('/api/students/' + studentId + '/grades');
         const json = await res.json();
         const body = document.getElementById('gradesBody');
         if (!json.success || json.data.length === 0) {
-            body.innerHTML = '<tr><td colspan="3">No grade records yet.</td></tr>';
+            showTableMessage(body, 3, 'No grade records yet.');
             return;
         }
-        body.innerHTML = json.data.map(function (r) {
-            return '<tr><td>' + r.subject + '</td><td>' + new Date(r.test_date).toLocaleDateString() +
-                '</td><td>' + r.marks_obtained + '/' + r.max_marks + '</td></tr>';
-        }).join('');
+        const rows = json.data.map(function (r) {
+            const row = document.createElement('tr');
+            const subject = document.createElement('td');
+            subject.textContent = r.subject;
+            const date = document.createElement('td');
+            date.textContent = new Date(r.test_date).toLocaleDateString();
+            const marks = document.createElement('td');
+            marks.textContent = `${r.marks_obtained}/${r.max_marks}`;
+            row.append(subject, date, marks);
+            return row;
+        });
+        body.replaceChildren(...rows);
     } catch (err) {
         document.getElementById('gradesError').textContent = 'Error loading grades: ' + err.message;
     }
@@ -189,9 +249,9 @@ document.getElementById('gradesForm').addEventListener('submit', async function 
     e.preventDefault();
     document.getElementById('gradesError').textContent = '';
     try {
-        const res = await fetch('/api/students/' + studentId + '/grades', {
+        const res = await apiFetch('/api/students/' + studentId + '/grades', {
             method: 'POST',
-            headers: authHeaders(true),
+            headers: requestHeaders(true),
             body: JSON.stringify({
                 subject: document.getElementById('grade_subject').value,
                 test_date: document.getElementById('grade_date').value,
@@ -213,17 +273,27 @@ document.getElementById('gradesForm').addEventListener('submit', async function 
 
 async function loadSubmissions() {
     try {
-        const res = await fetch('/api/students/' + studentId + '/submissions', { headers: authHeaders() });
+        const res = await apiFetch('/api/students/' + studentId + '/submissions');
         const json = await res.json();
         const body = document.getElementById('submissionsBody');
         if (!json.success || json.data.length === 0) {
-            body.innerHTML = '<tr><td colspan="3">No submission records yet.</td></tr>';
+            showTableMessage(body, 3, 'No submission records yet.');
             return;
         }
-        body.innerHTML = json.data.map(function (r) {
-            return '<tr><td>' + r.assignment_name + '</td><td>' + new Date(r.due_date).toLocaleDateString() +
-                '</td><td>' + (r.submitted_date ? new Date(r.submitted_date).toLocaleDateString() : 'Not submitted') + '</td></tr>';
-        }).join('');
+        const rows = json.data.map(function (r) {
+            const row = document.createElement('tr');
+            const assignment = document.createElement('td');
+            assignment.textContent = r.assignment_name;
+            const dueDate = document.createElement('td');
+            dueDate.textContent = new Date(r.due_date).toLocaleDateString();
+            const submittedDate = document.createElement('td');
+            submittedDate.textContent = r.submitted_date
+                ? new Date(r.submitted_date).toLocaleDateString()
+                : 'Not submitted';
+            row.append(assignment, dueDate, submittedDate);
+            return row;
+        });
+        body.replaceChildren(...rows);
     } catch (err) {
         document.getElementById('submissionsError').textContent = 'Error loading submissions: ' + err.message;
     }
@@ -233,9 +303,9 @@ document.getElementById('submissionsForm').addEventListener('submit', async func
     e.preventDefault();
     document.getElementById('submissionsError').textContent = '';
     try {
-        const res = await fetch('/api/students/' + studentId + '/submissions', {
+        const res = await apiFetch('/api/students/' + studentId + '/submissions', {
             method: 'POST',
-            headers: authHeaders(true),
+            headers: requestHeaders(true),
             body: JSON.stringify({
                 assignment_name: document.getElementById('sub_name').value,
                 due_date: document.getElementById('sub_due').value,

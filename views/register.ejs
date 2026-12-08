@@ -21,37 +21,29 @@
             <label>Password</label>
             <input type="password" id="password" required minlength="6" />
         </div>
-        <div class="form-group">
-            <label>Role</label>
-            <select id="role">
-                <option value="teacher">Teacher</option>
-                <option value="admin">Admin</option>
-            </select>
-        </div>
         <button type="submit" class="btn btn-primary" style="width:100%;">Register</button>
         <p id="errorMsg" class="error-msg"></p>
     </form>
     <p>Already have an account? <a href="/login">Login here</a></p>
 </div>
 
+<script src="/js/api.js"></script>
 <script>
 document.getElementById('registerForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('name').value;
     const email = document.getElementById('email').value;
     const password = document.getElementById('password').value;
-    const role = document.getElementById('role').value;
     const errorMsg = document.getElementById('errorMsg');
 
     try {
-        const res = await fetch('/api/auth/register', {
+        const res = await apiFetch('/api/auth/register', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, email, password, role }),
+            body: JSON.stringify({ name, email, password }),
         });
         const json = await res.json();
         if (json.success) {
-            localStorage.setItem('token', json.token);
             window.location.href = '/dashboard';
         } else {
             errorMsg.textContent = json.message || 'Registration failed';

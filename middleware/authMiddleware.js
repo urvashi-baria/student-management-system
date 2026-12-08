@@ -2,9 +2,7 @@
 const jwt = require('jsonwebtoken');
 
 function verifyToken(req, res, next) {
-    const tokenFromHeader = req.headers.authorization?.split(' ')[1];
-    const tokenFromCookie = req.cookies?.token;
-    const token = tokenFromHeader || tokenFromCookie;
+    const token = req.cookies?.token;
 
     if (!token) {
         // For page routes, redirect to login. For API routes, send JSON 401.
@@ -26,4 +24,28 @@ function verifyToken(req, res, next) {
     }
 }
 
-module.exports = { verifyToken };
+function requireRole(...roles) {
+    return function (req, res, next) {
+        if (req.user && roles.includes(req.user.role)) {
+            return next();
+        }
+
+        return res.status(403).json({ success: false, message: 'Insufficient permissions' });
+    };
+}
+
+function verifySocketToken(socket, next) {
+    const token = socket.request.cookies?.token;
+    if (!token) {
+        return next(new Error('Unauthorized'));
+    }
+
+    try {
+        socket.data.user = jwt.verify(token, process.env.JWT_SECRET);
+        return next();
+    } catch (err) {
+        return next(new Error('Unauthorized'));
+    }
+}
+
+module.exports = { verifyToken, requireRole, verifySocketToken };

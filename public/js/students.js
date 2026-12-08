@@ -1,42 +1,73 @@
 // public/js/students.js
-const token = localStorage.getItem('token');
 const tbody = document.getElementById('studentsTableBody');
+const canDeleteStudents = document.body.dataset.userRole === 'admin';
 
-function authHeaders() {
-    return { Authorization: 'Bearer ' + token };
+function showTableMessage(message) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 5;
+    cell.textContent = message;
+    row.appendChild(cell);
+    tbody.replaceChildren(row);
 }
 
 async function loadStudents() {
-    const res = await fetch('/api/students', { headers: authHeaders() });
+    const res = await apiFetch('/api/students');
     const json = await res.json();
 
     if (!json.success) {
-        tbody.innerHTML = '<tr><td colspan="5">Failed to load students.</td></tr>';
+        showTableMessage('Failed to load students.');
         return;
     }
 
     if (json.data.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5">No students yet. Register one to get started.</td></tr>';
+        showTableMessage('No students yet. Register one to get started.');
         return;
     }
 
-    tbody.innerHTML = json.data.map(s => `
-        <tr>
-            <td><a href="/students/${s.student_id}">${s.name}</a></td>
-            <td>${s.email}</td>
-            <td>${s.course || '-'}</td>
-            <td>${new Date(s.enrollment_date).toLocaleDateString()}</td>
-            <td>
-                <a href="/students/${s.student_id}/edit" class="btn btn-secondary" style="padding:6px 10px; font-size:12px;">Edit</a>
-                <button class="btn btn-danger" style="padding:6px 10px; font-size:12px;" onclick="deleteStudent(${s.student_id})">Delete</button>
-            </td>
-        </tr>
-    `).join('');
+    const rows = json.data.map(s => {
+        const row = document.createElement('tr');
+        const nameCell = document.createElement('td');
+        const profileLink = document.createElement('a');
+        profileLink.href = `/students/${encodeURIComponent(s.student_id)}`;
+        profileLink.textContent = s.name;
+        nameCell.appendChild(profileLink);
+
+        const emailCell = document.createElement('td');
+        emailCell.textContent = s.email;
+
+        const courseCell = document.createElement('td');
+        courseCell.textContent = s.course || '-';
+
+        const enrollmentCell = document.createElement('td');
+        enrollmentCell.textContent = new Date(s.enrollment_date).toLocaleDateString();
+
+        const actionsCell = document.createElement('td');
+        const editLink = document.createElement('a');
+        editLink.href = `/students/${encodeURIComponent(s.student_id)}/edit`;
+        editLink.className = 'btn btn-secondary';
+        editLink.style.cssText = 'padding:6px 10px; font-size:12px;';
+        editLink.textContent = 'Edit';
+
+        actionsCell.appendChild(editLink);
+        if (canDeleteStudents) {
+            const deleteButton = document.createElement('button');
+            deleteButton.className = 'btn btn-danger';
+            deleteButton.style.cssText = 'padding:6px 10px; font-size:12px;';
+            deleteButton.textContent = 'Delete';
+            deleteButton.addEventListener('click', () => deleteStudent(s.student_id));
+            actionsCell.append(document.createTextNode(' '), deleteButton);
+        }
+        row.append(nameCell, emailCell, courseCell, enrollmentCell, actionsCell);
+        return row;
+    });
+
+    tbody.replaceChildren(...rows);
 }
 
 async function deleteStudent(id) {
     if (!confirm('Are you sure you want to delete this student?')) return;
-    const res = await fetch(`/api/students/${id}`, { method: 'DELETE', headers: authHeaders() });
+    const res = await apiFetch(`/api/students/${id}`, { method: 'DELETE' });
     const json = await res.json();
     if (json.success) loadStudents();
     else alert(json.message || 'Failed to delete');

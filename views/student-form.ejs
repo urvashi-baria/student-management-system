@@ -44,7 +44,6 @@ window.onerror = function (message, source, lineno) {
     document.getElementById('errorMsg').textContent = 'Page error: ' + message + ' (line ' + lineno + ')';
 };
 
-const token = localStorage.getItem('token');
 const studentId = "<%= typeof studentId !== 'undefined' ? studentId : '' %>";
 const isEditMode = studentId.length > 0;
 
@@ -53,9 +52,7 @@ document.getElementById('formTitle').textContent = isEditMode ? 'Edit Student' :
 async function prefillForm() {
     if (!isEditMode) return;
     try {
-        const res = await fetch('/api/students/' + studentId, {
-            headers: { Authorization: 'Bearer ' + token }
-        });
+        const res = await apiFetch('/api/students/' + studentId);
         const json = await res.json();
 
         if (!json.success) {
@@ -91,9 +88,9 @@ document.getElementById('studentForm').addEventListener('submit', async function
     const method = isEditMode ? 'PUT' : 'POST';
 
     try {
-        const res = await fetch(url, {
+        const res = await apiFetch(url, {
             method: method,
-            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
         });
         const json = await res.json();

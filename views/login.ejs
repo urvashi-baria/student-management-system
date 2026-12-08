@@ -23,6 +23,7 @@
     <p>No account? <a href="/register">Register here</a></p>
 </div>
 
+<script src="/js/api.js"></script>
 <script>
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -31,14 +32,13 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
     const errorMsg = document.getElementById('errorMsg');
 
     try {
-        const res = await fetch('/api/auth/login', {
+        const res = await apiFetch('/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, password }),
         });
         const json = await res.json();
         if (json.success) {
-            localStorage.setItem('token', json.token);
             window.location.href = '/dashboard';
         } else {
             errorMsg.textContent = json.message || 'Login failed';
